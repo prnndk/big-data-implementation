@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Faskes — BPJS Kesehatan</title>
+    <meta name="description" content="Halaman manajemen data fasilitas kesehatan BPJS Kesehatan">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+    <header class="navbar">
+        <a href="/" class="brand">BPJS Kesehatan <span>Big Data</span></a>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/peserta.html">Peserta</a>
+            <a href="/faskes.html" class="active">Faskes</a>
+            <a href="/kunjungan.html">Kunjungan</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="toolbar">
+            <div class="page-header">
+                <h1>Fasilitas Kesehatan</h1>
+                <p>Kelola data faskes yang bekerja sama dengan BPJS Kesehatan</p>
+            </div>
+            <div class="toolbar-actions">
+                <button class="btn btn-outline btn-sm" onclick="loadFaskes()">↻ Refresh</button>
+                <button class="btn btn-primary btn-sm" onclick="openModal()">＋ Tambah Faskes</button>
+            </div>
+        </div>
+
+        <div id="alert" class="alert"></div>
+
+        <div class="card">
+            <div id="loading" class="loading">
+                <div class="spinner"></div> Memuat data...
+            </div>
+            <div class="table-wrapper">
+                <table id="faskesTable" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Kode Faskes</th>
+                            <th>Nama</th>
+                            <th>Tipe</th>
+                            <th>Kota</th>
+                            <th>Alamat</th>
+                        </tr>
+                    </thead>
+                    <tbody id="faskesBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Add Modal -->
+    <div class="modal-overlay" id="addModal">
+        <div class="modal">
+            <h3>＋ Tambah Faskes</h3>
+            <form id="addForm" onsubmit="submitFaskes(event)">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Kode Faskes</label>
+                        <input type="text" class="form-control" id="formKode" required placeholder="FK12345">
+                    </div>
+                    <div class="form-group">
+                        <label>Nama Faskes</label>
+                        <input type="text" class="form-control" id="formNama" required
+                            placeholder="RS Umum Daerah Jakarta">
+                    </div>
+                </div>
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label>Tipe</label>
+                        <select class="form-control" id="formTipe" required>
+                            <option value="Puskesmas">Puskesmas</option>
+                            <option value="Klinik">Klinik</option>
+                            <option value="Rumah Sakit">Rumah Sakit</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Kota</label>
+                        <input type="text" class="form-control" id="formKota" required placeholder="Jakarta Pusat">
+                    </div>
+                    <div class="form-group">
+                        <label>Alamat</label>
+                        <input type="text" class="form-control" id="formAlamat" placeholder="Jl. Sudirman No. 10">
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const API = '/api';
+
+        function showAlert(msg, type = 'success') {
+            const el = document.getElementById('alert');
+            el.className = `alert alert-${type}`;
+            el.textContent = msg;
+            el.style.display = 'block';
+            setTimeout(() => el.style.display = 'none', 4000);
+        }
+
+        async function loadFaskes() {
+            try {
+                const data = await fetch(`${API}/faskes/?limit=200`).then(r => r.json());
+                const tbody = document.getElementById('faskesBody');
+                const tipeColors = {
+                    'Puskesmas': '#2E7D32',
+                    'Klinik': '#1565C0',
+                    'Rumah Sakit': '#C62828',
+                };
+                tbody.innerHTML = data.map(f => `
+                    <tr>
+                        <td>${f.id}</td>
+                        <td><code>${f.kode_faskes}</code></td>
+                        <td><strong>${f.nama}</strong></td>
+                        <td><span style="background:${tipeColors[f.tipe] || '#666'}15; color:${tipeColors[f.tipe] || '#666'}; padding:2px 8px; border-radius:12px; font-size:0.75rem; font-weight:600;">${f.tipe}</span></td>
+                        <td>${f.kota}</td>
+                        <td style="max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${f.alamat || ''}">${f.alamat || '-'}</td>
+                    </tr>
+                `).join('');
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('faskesTable').style.display = 'table';
+            } catch (e) {
+                document.getElementById('loading').innerHTML = '<span style="color:#C62828">Gagal memuat data</span>';
+            }
+        }
+
+        function openModal() { document.getElementById('addModal').classList.add('show'); }
+        function closeModal() { document.getElementById('addModal').classList.remove('show'); }
+
+        async function submitFaskes(e) {
+            e.preventDefault();
+            const body = {
+                kode_faskes: document.getElementById('formKode').value,
+                nama: document.getElementById('formNama').value,
+                tipe: document.getElementById('formTipe').value,
+                kota: document.getElementById('formKota').value,
+                alamat: document.getElementById('formAlamat').value || null,
+            };
+            const res = await fetch(`${API}/faskes/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (res.ok) {
+                closeModal();
+                showAlert('Faskes berhasil ditambahkan');
+                loadFaskes();
+                document.getElementById('addForm').reset();
+            } else {
+                const err = await res.json();
+                showAlert(err.detail || 'Gagal menambahkan faskes', 'danger');
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', loadFaskes);
+    </script>
+</body>
+
+</html>

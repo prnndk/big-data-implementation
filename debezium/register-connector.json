@@ -1,0 +1,25 @@
+{
+  "name": "bpjs-pg-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres-primary",
+    "database.port": "5432",
+    "database.user": "bpjs_admin",
+    "database.password": "bpjs_secret_2024",
+    "database.dbname": "bpjs_kesehatan",
+    "database.server.name": "bpjs",
+    "topic.prefix": "bpjs",
+    "schema.include.list": "public",
+    "table.include.list": "public.peserta,public.faskes,public.kunjungan",
+    "plugin.name": "pgoutput",
+    "publication.name": "dbz_publication",
+    "slot.name": "debezium_slot",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": false,
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": false,
+    "snapshot.mode": "initial",
+    "decimal.handling.mode": "double",
+    "time.precision.mode": "connect"
+  }
+}

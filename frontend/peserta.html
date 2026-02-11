@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Peserta — BPJS Kesehatan</title>
+    <meta name="description" content="Halaman manajemen data peserta BPJS Kesehatan">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+    <header class="navbar">
+        <a href="/" class="brand">BPJS Kesehatan <span>Big Data</span></a>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/peserta.html" class="active">Peserta</a>
+            <a href="/faskes.html">Faskes</a>
+            <a href="/kunjungan.html">Kunjungan</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="toolbar">
+            <div class="page-header">
+                <h1>Data Peserta</h1>
+                <p>Kelola data peserta BPJS Kesehatan</p>
+            </div>
+            <div class="toolbar-actions">
+                <button class="btn btn-outline btn-sm" onclick="loadPeserta()">↻ Refresh</button>
+                <button class="btn btn-primary btn-sm" onclick="openModal()">＋ Tambah Peserta</button>
+            </div>
+        </div>
+
+        <div id="alert" class="alert"></div>
+
+        <div class="card">
+            <div id="loading" class="loading">
+                <div class="spinner"></div> Memuat data...
+            </div>
+            <div class="table-wrapper">
+                <table id="pesertaTable" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>No BPJS</th>
+                            <th>Nama</th>
+                            <th>Tanggal Lahir</th>
+                            <th>Jenis Kelamin</th>
+                            <th>Kelas</th>
+                            <th>Alamat</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pesertaBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Add Modal -->
+    <div class="modal-overlay" id="addModal">
+        <div class="modal">
+            <h3>＋ Tambah Peserta</h3>
+            <form id="addForm" onsubmit="submitPeserta(event)">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>No BPJS (13 digit)</label>
+                        <input type="text" class="form-control" id="formNoBpjs" maxlength="13" required
+                            placeholder="0001234567890">
+                    </div>
+                    <div class="form-group">
+                        <label>Nama Lengkap</label>
+                        <input type="text" class="form-control" id="formNama" required placeholder="Ahmad Pratama">
+                    </div>
+                </div>
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label>Tanggal Lahir</label>
+                        <input type="date" class="form-control" id="formTglLahir" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Jenis Kelamin</label>
+                        <select class="form-control" id="formJK" required>
+                            <option value="L">Laki-laki</option>
+                            <option value="P">Perempuan</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Kelas Perawatan</label>
+                        <select class="form-control" id="formKelas" required>
+                            <option value="1">Kelas 1</option>
+                            <option value="2">Kelas 2</option>
+                            <option value="3">Kelas 3</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Alamat</label>
+                    <textarea class="form-control" id="formAlamat" rows="2"
+                        placeholder="Jl. Merdeka No. 1, Jakarta"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const API = '/api';
+
+        function showAlert(msg, type = 'success') {
+            const el = document.getElementById('alert');
+            el.className = `alert alert-${type}`;
+            el.textContent = msg;
+            el.style.display = 'block';
+            setTimeout(() => el.style.display = 'none', 4000);
+        }
+
+        async function loadPeserta() {
+            try {
+                const data = await fetch(`${API}/peserta/?limit=200`).then(r => r.json());
+                const tbody = document.getElementById('pesertaBody');
+                tbody.innerHTML = data.map(p => `
+                    <tr>
+                        <td>${p.id}</td>
+                        <td><code>${p.no_bpjs}</code></td>
+                        <td><strong>${p.nama}</strong></td>
+                        <td>${p.tanggal_lahir}</td>
+                        <td>${p.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'}</td>
+                        <td>Kelas ${p.kelas_perawatan}</td>
+                        <td style="max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${p.alamat || ''}">${p.alamat || '-'}</td>
+                    </tr>
+                `).join('');
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('pesertaTable').style.display = 'table';
+            } catch (e) {
+                document.getElementById('loading').innerHTML = '<span style="color:#C62828">Gagal memuat data</span>';
+            }
+        }
+
+        function openModal() { document.getElementById('addModal').classList.add('show'); }
+        function closeModal() { document.getElementById('addModal').classList.remove('show'); }
+
+        async function submitPeserta(e) {
+            e.preventDefault();
+            const body = {
+                no_bpjs: document.getElementById('formNoBpjs').value,
+                nama: document.getElementById('formNama').value,
+                tanggal_lahir: document.getElementById('formTglLahir').value,
+                jenis_kelamin: document.getElementById('formJK').value,
+                kelas_perawatan: parseInt(document.getElementById('formKelas').value),
+                alamat: document.getElementById('formAlamat').value || null,
+            };
+            const res = await fetch(`${API}/peserta/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (res.ok) {
+                closeModal();
+                showAlert('Peserta berhasil ditambahkan');
+                loadPeserta();
+                document.getElementById('addForm').reset();
+            } else {
+                const err = await res.json();
+                showAlert(err.detail || 'Gagal menambahkan peserta', 'danger');
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', loadPeserta);
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — BPJS Kesehatan</title>
+    <meta name="description" content="Dashboard analitik BPJS Kesehatan: kunjungan per poli, per faskes, dan word cloud diagnosis">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.min.js"></script>
+</head>
+<body>
+    <!-- Navigation -->
+    <header class="navbar">
+        <a href="/" class="brand">BPJS Kesehatan <span>Big Data</span></a>
+        <nav>
+            <a href="/" class="active">Dashboard</a>
+            <a href="/peserta.html">Peserta</a>
+            <a href="/faskes.html">Faskes</a>
+            <a href="/kunjungan.html">Kunjungan</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <!-- Page Header + Actions -->
+        <div class="toolbar">
+            <div class="page-header">
+                <h1>Dashboard Analitik</h1>
+                <p>Visualisasi data kunjungan BPJS Kesehatan secara real-time</p>
+            </div>
+            <div class="toolbar-actions">
+                <button class="btn btn-outline btn-sm" onclick="loadDashboard()">↻ Refresh</button>
+                <button class="btn btn-accent btn-sm" onclick="seedSmall()">＋ Seed Data (Kecil)</button>
+                <button class="btn btn-primary btn-sm" onclick="openBulkModal()">⚡ Generate Bulk</button>
+            </div>
+        </div>
+
+        <!-- Alert -->
+        <div id="alert" class="alert"></div>
+
+        <!-- Stats Row -->
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-label">Total Peserta</div>
+                <div class="stat-value" id="stat-peserta">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Faskes</div>
+                <div class="stat-value" id="stat-faskes">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Kunjungan</div>
+                <div class="stat-value" id="stat-kunjungan">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Poli</div>
+                <div class="stat-value" id="stat-poli">—</div>
+            </div>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="grid-2">
+            <div class="card">
+                <div class="card-header">
+                    <h2>Kunjungan per Poli</h2>
+                    <span class="badge badge-primary">Aggregate</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chartPoli"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <h2>Kunjungan per Faskes</h2>
+                    <span class="badge badge-primary">Aggregate</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chartFaskes"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Word Cloud -->
+        <div class="card">
+            <div class="card-header">
+                <h2>Word Cloud — Diagnosis Awal</h2>
+                <span class="badge badge-success">NLP</span>
+            </div>
+            <div class="wordcloud-container" id="wordcloudCanvas"></div>
+        </div>
+    </main>
+
+    <!-- Bulk Generate Modal -->
+    <div class="modal-overlay" id="bulkModal">
+        <div class="modal">
+            <h3>⚡ Generate Bulk Data</h3>
+            <div class="form-group">
+                <label>Jumlah Peserta</label>
+                <input type="number" class="form-control" id="bulkPeserta" value="200" min="1" max="10000">
+            </div>
+            <div class="form-group">
+                <label>Jumlah Faskes</label>
+                <input type="number" class="form-control" id="bulkFaskes" value="30" min="1" max="1000">
+            </div>
+            <div class="form-group">
+                <label>Jumlah Kunjungan</label>
+                <input type="number" class="form-control" id="bulkKunjungan" value="1000" min="1" max="50000">
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-outline" onclick="closeBulkModal()">Batal</button>
+                <button class="btn btn-primary" id="btnGenerate" onclick="generateBulk()">Generate</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = '/api';
+        let chartPoli = null;
+        let chartFaskes = null;
+
+        // ---- Alerts ----
+        function showAlert(msg, type = 'success') {
+            const el = document.getElementById('alert');
+            el.className = `alert alert-${type}`;
+            el.textContent = msg;
+            el.style.display = 'block';
+            setTimeout(() => el.style.display = 'none', 4000);
+        }
+
+        // ---- Stats ----
+        async function loadStats() {
+            try {
+                const [peserta, faskes, kunjungan, poli] = await Promise.all([
+                    fetch(`${API}/peserta/?limit=1`).then(r => r.json()),
+                    fetch(`${API}/faskes/?limit=1`).then(r => r.json()),
+                    fetch(`${API}/kunjungan/?limit=1`).then(r => r.json()),
+                    fetch(`${API}/dashboard/kunjungan-per-poli`).then(r => r.json()),
+                ]);
+                // We count from list lengths as a quick measure
+                const pAll = await fetch(`${API}/peserta/?limit=99999`).then(r => r.json());
+                const fAll = await fetch(`${API}/faskes/?limit=99999`).then(r => r.json());
+                const kAll = await fetch(`${API}/kunjungan/?limit=99999`).then(r => r.json());
+                document.getElementById('stat-peserta').textContent = pAll.length.toLocaleString();
+                document.getElementById('stat-faskes').textContent = fAll.length.toLocaleString();
+                document.getElementById('stat-kunjungan').textContent = kAll.length.toLocaleString();
+                document.getElementById('stat-poli').textContent = poli.length.toLocaleString();
+            } catch (e) {
+                console.error('Stats error:', e);
+            }
+        }
+
+        // ---- Charts ----
+        const COLORS = [
+            '#1565C0','#00ACC1','#2E7D32','#F57F17','#C62828',
+            '#6A1B9A','#00838F','#558B2F','#E65100','#283593',
+            '#4E342E','#00695C','#AD1457','#1B5E20','#BF360C',
+        ];
+
+        async function loadChartPoli() {
+            const data = await fetch(`${API}/dashboard/kunjungan-per-poli`).then(r => r.json());
+            const ctx = document.getElementById('chartPoli').getContext('2d');
+            if (chartPoli) chartPoli.destroy();
+            chartPoli = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: data.map(d => d.label),
+                    datasets: [{
+                        label: 'Jumlah Kunjungan',
+                        data: data.map(d => d.count),
+                        backgroundColor: data.map((_, i) => COLORS[i % COLORS.length]),
+                        borderRadius: 4,
+                        maxBarThickness: 40,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+                        y: { grid: { display: false }, ticks: { font: { size: 11 } } },
+                    }
+                }
+            });
+        }
+
+        async function loadChartFaskes() {
+            const data = await fetch(`${API}/dashboard/kunjungan-per-faskes`).then(r => r.json());
+            const top10 = data.slice(0, 10);
+            const ctx = document.getElementById('chartFaskes').getContext('2d');
+            if (chartFaskes) chartFaskes.destroy();
+            chartFaskes = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: top10.map(d => d.label.length > 25 ? d.label.substring(0,25)+'…' : d.label),
+                    datasets: [{
+                        label: 'Jumlah Kunjungan',
+                        data: top10.map(d => d.count),
+                        backgroundColor: top10.map((_, i) => COLORS[i % COLORS.length]),
+                        borderRadius: 4,
+                        maxBarThickness: 40,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+                        y: { grid: { display: false }, ticks: { font: { size: 10 } } },
+                    }
+                }
+            });
+        }
+
+        // ---- Word Cloud ----
+        async function loadWordCloud() {
+            const data = await fetch(`${API}/dashboard/wordcloud-diagnosis`).then(r => r.json());
+            const el = document.getElementById('wordcloudCanvas');
+            el.innerHTML = '';
+            if (data.length === 0) {
+                el.innerHTML = '<p style="color:#999">Belum ada data diagnosis</p>';
+                return;
+            }
+            const maxVal = Math.max(...data.map(d => d.value));
+            const list = data.map(d => [d.text, Math.max(12, (d.value / maxVal) * 60)]);
+            WordCloud(el, {
+                list: list,
+                gridSize: 8,
+                weightFactor: 1,
+                fontFamily: 'Inter, sans-serif',
+                color: function() { return COLORS[Math.floor(Math.random() * COLORS.length)]; },
+                rotateRatio: 0.3,
+                backgroundColor: 'transparent',
+            });
+        }
+
+        // ---- Seed & Bulk ----
+        async function seedSmall() {
+            showAlert('Generating seed data...', 'info');
+            const res = await fetch(`${API}/seed/small`, { method: 'POST' });
+            const data = await res.json();
+            showAlert(data.message);
+            loadDashboard();
+        }
+
+        function openBulkModal() { document.getElementById('bulkModal').classList.add('show'); }
+        function closeBulkModal() { document.getElementById('bulkModal').classList.remove('show'); }
+
+        async function generateBulk() {
+            const btn = document.getElementById('btnGenerate');
+            btn.textContent = 'Generating...';
+            btn.disabled = true;
+            try {
+                const body = {
+                    jumlah_peserta: parseInt(document.getElementById('bulkPeserta').value),
+                    jumlah_faskes: parseInt(document.getElementById('bulkFaskes').value),
+                    jumlah_kunjungan: parseInt(document.getElementById('bulkKunjungan').value),
+                };
+                const res = await fetch(`${API}/seed/generate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                });
+                const data = await res.json();
+                closeBulkModal();
+                showAlert(data.message);
+                loadDashboard();
+            } catch (e) {
+                showAlert('Error generating data: ' + e.message, 'danger');
+            } finally {
+                btn.textContent = 'Generate';
+                btn.disabled = false;
+            }
+        }
+
+        // ---- Load All ----
+        async function loadDashboard() {
+            await Promise.all([loadStats(), loadChartPoli(), loadChartFaskes(), loadWordCloud()]);
+        }
+
+        window.addEventListener('DOMContentLoaded', loadDashboard);
+    </script>
+</body>
+</html>

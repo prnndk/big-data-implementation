@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kunjungan — BPJS Kesehatan</title>
+    <meta name="description" content="Halaman manajemen dan pencarian kunjungan BPJS Kesehatan">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+    <header class="navbar">
+        <a href="/" class="brand">BPJS Kesehatan <span>Big Data</span></a>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/peserta.html">Peserta</a>
+            <a href="/faskes.html">Faskes</a>
+            <a href="/kunjungan.html" class="active">Kunjungan</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div class="toolbar">
+            <div class="page-header">
+                <h1>Data Kunjungan</h1>
+                <p>Cari dan kelola data kunjungan peserta BPJS Kesehatan</p>
+            </div>
+            <div class="toolbar-actions">
+                <button class="btn btn-primary btn-sm" onclick="openModal()">＋ Tambah Kunjungan</button>
+            </div>
+        </div>
+
+        <div id="alert" class="alert"></div>
+
+        <!-- Search (Elasticsearch) -->
+        <div class="card">
+            <div class="card-header">
+                <h2>🔍 Pencarian (via Elasticsearch)</h2>
+                <span class="badge badge-success">Full-Text Search</span>
+            </div>
+            <div class="search-bar">
+                <input type="text" id="searchInput"
+                    placeholder="Cari berdasarkan nama pasien, faskes, atau diagnosis awal..."
+                    onkeydown="if(event.key==='Enter') searchES()">
+                <button class="btn btn-primary" onclick="searchES()">Cari</button>
+                <button class="btn btn-outline" onclick="clearSearch()">Reset</button>
+            </div>
+            <div id="searchResults" style="display:none;">
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Score</th>
+                                <th>Nama Pasien</th>
+                                <th>No BPJS</th>
+                                <th>Faskes</th>
+                                <th>Poli</th>
+                                <th>Diagnosis Awal</th>
+                                <th>Tanggal</th>
+                            </tr>
+                        </thead>
+                        <tbody id="searchBody"></tbody>
+                    </table>
+                </div>
+                <p id="searchInfo" style="margin-top:0.75rem; font-size:0.8rem; color:#666;"></p>
+            </div>
+            <div id="searchEmpty" style="display:none; padding:1rem; text-align:center; color:#999;">
+                Index Elasticsearch belum dibuat. Jalankan Spark Gold Job terlebih dahulu.
+            </div>
+        </div>
+
+        <!-- Kunjungan List (PostgreSQL) -->
+        <div class="card">
+            <div class="card-header">
+                <h2>📋 Daftar Kunjungan (dari PostgreSQL Read Replica)</h2>
+                <span class="badge badge-primary">SQL</span>
+            </div>
+            <div id="loadingList" class="loading">
+                <div class="spinner"></div> Memuat data...
+            </div>
+            <div class="table-wrapper">
+                <table id="kunjunganTable" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Nama Pasien</th>
+                            <th>Faskes</th>
+                            <th>Poli</th>
+                            <th>Diagnosis Awal</th>
+                            <th>Tanggal</th>
+                        </tr>
+                    </thead>
+                    <tbody id="kunjunganBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Add Kunjungan Modal -->
+    <div class="modal-overlay" id="addModal">
+        <div class="modal">
+            <h3>＋ Tambah Kunjungan</h3>
+            <form id="addForm" onsubmit="submitKunjungan(event)">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Peserta</label>
+                        <select class="form-control" id="formPeserta" required></select>
+                    </div>
+                    <div class="form-group">
+                        <label>Faskes</label>
+                        <select class="form-control" id="formFaskes" required></select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Poli</label>
+                        <select class="form-control" id="formPoli" required>
+                            <option value="Poli Umum">Poli Umum</option>
+                            <option value="Poli Gigi">Poli Gigi</option>
+                            <option value="Poli Anak">Poli Anak</option>
+                            <option value="Poli Mata">Poli Mata</option>
+                            <option value="Poli Jantung">Poli Jantung</option>
+                            <option value="Poli Paru">Poli Paru</option>
+                            <option value="Poli Kulit">Poli Kulit</option>
+                            <option value="Poli Saraf">Poli Saraf</option>
+                            <option value="Poli Bedah">Poli Bedah</option>
+                            <option value="Poli Orthopedi">Poli Orthopedi</option>
+                            <option value="Poli THT">Poli THT</option>
+                            <option value="Poli Kandungan">Poli Kandungan</option>
+                            <option value="Poli Dalam">Poli Dalam</option>
+                            <option value="Poli Jiwa">Poli Jiwa</option>
+                            <option value="Poli Urologi">Poli Urologi</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Tanggal Kunjungan</label>
+                        <input type="date" class="form-control" id="formTanggal" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Diagnosis Awal (Kalimat Lengkap)</label>
+                    <textarea class="form-control" id="formDiagnosis" rows="3" required
+                        placeholder="Contoh: Pasien datang dengan keluhan demam tinggi sejak 3 hari yang lalu, diagnosis awal mengarah pada Demam Berdarah Dengue"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const API = '/api';
+
+        function showAlert(msg, type = 'success') {
+            const el = document.getElementById('alert');
+            el.className = `alert alert-${type}`;
+            el.textContent = msg;
+            el.style.display = 'block';
+            setTimeout(() => el.style.display = 'none', 4000);
+        }
+
+        // ---- List Kunjungan (SQL) ----
+        async function loadKunjungan() {
+            try {
+                const data = await fetch(`${API}/kunjungan/?limit=100`).then(r => r.json());
+                const tbody = document.getElementById('kunjunganBody');
+                tbody.innerHTML = data.map(k => `
+                    <tr>
+                        <td>${k.id}</td>
+                        <td><strong>${k.peserta_nama || '-'}</strong></td>
+                        <td>${k.faskes_nama || '-'}</td>
+                        <td>${k.poli}</td>
+                        <td style="max-width:300px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${k.diagnosis_awal}">${k.diagnosis_awal}</td>
+                        <td>${k.tanggal_kunjungan}</td>
+                    </tr>
+                `).join('');
+                document.getElementById('loadingList').style.display = 'none';
+                document.getElementById('kunjunganTable').style.display = 'table';
+            } catch (e) {
+                document.getElementById('loadingList').innerHTML = '<span style="color:#C62828">Gagal memuat data</span>';
+            }
+        }
+
+        // ---- Search Elasticsearch ----
+        async function searchES() {
+            const q = document.getElementById('searchInput').value.trim();
+            if (!q) return;
+            try {
+                const data = await fetch(`${API}/kunjungan/search?q=${encodeURIComponent(q)}&size=50`).then(r => r.json());
+                if (data.message) {
+                    document.getElementById('searchResults').style.display = 'none';
+                    document.getElementById('searchEmpty').style.display = 'block';
+                    document.getElementById('searchEmpty').textContent = data.message;
+                    return;
+                }
+                document.getElementById('searchEmpty').style.display = 'none';
+                document.getElementById('searchResults').style.display = 'block';
+                const tbody = document.getElementById('searchBody');
+                tbody.innerHTML = data.results.map(r => `
+                    <tr>
+                        <td><span style="background:#E8F5E9; padding:2px 6px; border-radius:4px; font-size:0.75rem;">${r.score.toFixed(2)}</span></td>
+                        <td><strong>${r.peserta_nama || '-'}</strong></td>
+                        <td>${r.no_bpjs || '-'}</td>
+                        <td>${r.faskes_nama || '-'}</td>
+                        <td>${r.poli || '-'}</td>
+                        <td style="max-width:250px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${r.diagnosis_awal}">${r.diagnosis_awal || '-'}</td>
+                        <td>${r.tanggal_kunjungan || '-'}</td>
+                    </tr>
+                `).join('');
+                document.getElementById('searchInfo').textContent = `Ditemukan ${data.total} hasil (menampilkan ${data.results.length})`;
+            } catch (e) {
+                showAlert('Error searching: ' + e.message, 'danger');
+            }
+        }
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('searchResults').style.display = 'none';
+            document.getElementById('searchEmpty').style.display = 'none';
+        }
+
+        // ---- Modal ----
+        async function openModal() {
+            document.getElementById('addModal').classList.add('show');
+            document.getElementById('formTanggal').valueAsDate = new Date();
+            // Load peserta & faskes for dropdowns
+            const [pesertaList, faskesList] = await Promise.all([
+                fetch(`${API}/peserta/?limit=9999`).then(r => r.json()),
+                fetch(`${API}/faskes/?limit=9999`).then(r => r.json()),
+            ]);
+            document.getElementById('formPeserta').innerHTML = pesertaList.map(p =>
+                `<option value="${p.id}">${p.nama} (${p.no_bpjs})</option>`
+            ).join('');
+            document.getElementById('formFaskes').innerHTML = faskesList.map(f =>
+                `<option value="${f.id}">${f.nama}</option>`
+            ).join('');
+        }
+
+        function closeModal() { document.getElementById('addModal').classList.remove('show'); }
+
+        async function submitKunjungan(e) {
+            e.preventDefault();
+            const body = {
+                peserta_id: parseInt(document.getElementById('formPeserta').value),
+                faskes_id: parseInt(document.getElementById('formFaskes').value),
+                poli: document.getElementById('formPoli').value,
+                tanggal_kunjungan: document.getElementById('formTanggal').value,
+                diagnosis_awal: document.getElementById('formDiagnosis').value,
+            };
+            const res = await fetch(`${API}/kunjungan/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (res.ok) {
+                closeModal();
+                showAlert('Kunjungan berhasil ditambahkan');
+                loadKunjungan();
+            } else {
+                showAlert('Gagal menambahkan kunjungan', 'danger');
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', loadKunjungan);
+    </script>
+</body>
+
+</html>
